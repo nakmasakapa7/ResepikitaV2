@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ms"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resepikita</title>
+<meta name="description" content="Resepikita: resepi masakan Malaysia, checklist bahan dan mod masak langkah demi langkah.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/style.css">
+</head><body>
+
+<header class="top"><div class="wrap"><a class="logo" href="#utama"><b data-i="bowl"></b>Resepikita</a>
+<nav><a href="#utama">Utama</a><a href="#cari">Cari</a><a href="#bahan" data-a="btoday">Bahan</a><a href="#kalendar">Kalendar</a><a href="#simpanan">Simpanan</a></nav><a class="btn" href="#tambah"><span data-i="plus"></span>Tambah resepi</a><span id="tpd"></span></div></header>
+<div class="note" id="note" hidden></div>
+<button class="note" id="vgb" data-a="vg" hidden>Paparan Guest. <b>Tekan untuk kembali</b></button>
+<main id="app"></main>
+<nav class="dock" aria-label="Menu utama"><span class="ind" id="ind"></span><a data-l="Utama" href="#utama" aria-label="Utama" data-i="home"></a><a data-l="Cari" href="#cari" aria-label="Cari" data-i="search"></a><a data-l="Bahan" href="#bahan" aria-label="Checklist bahan" data-a="btoday" data-i="list"></a><a href="#tambah" class="add" aria-label="Tambah resepi" data-i="plus"></a><a data-l="Kalendar" href="#kalendar" aria-label="Kalendar" data-i="cal"></a><a data-l="Simpanan" href="#simpanan" aria-label="Simpanan" data-i="book"></a></nav>
+
+<dialog id="dlg"><h2>Padam resepi ini?</h2><p class="mut">Resepi yang dipadam tak boleh dikembalikan.</p><div class="act"><button class="btn" id="yes">Padam</button><button class="btn w" id="no">Batal</button></div></dialog>
+<dialog id="sh" class="shd"></dialog>
+<dialog id="pk" aria-label="Tambah ke kalendar"></dialog>
+<div id="toast" role="status"></div>
+
+<script type="module" src="./src/main.js"></script>
+</body></html>
