@@ -1,4 +1,5 @@
 import {START} from './resepi.js';
+import {sb} from './supabase.js';
 /* ===== Ikon & ilustrasi ===== */
 const P={bell:'M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21h4',users:'M9 5a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M2.500 20a6.500 6.500 0 0 1 13 0M16 5.500a3.500 3.500 0 0 1 0 6.500M18 14.500a6 6 0 0 1 3.500 5.500',chat:'M4 5h16v11h-9l-4 4v-4H4z',share:'M12 15V4M8 7.500 12 4l4 3.500M5 12v8h14v-8',check:'M5 12.500 10 17l9-10',list:'M4 6l1.500 1.500L8 5M4 13l1.500 1.500L8 12M4 20l1.500 1.500L8 19M12 6.500h8M12 13.500h8M12 20.500h8',cal:'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01',bowl:'M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.500A9 9 0 0 1 3 11M13 11l6-8M9 7c-1.500-1.500 1-2 0-4',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',plus:'M12 5v14M5 12h14',minus:'M5 12h14',book:'M6 3h12v18l-6-4-6 4z',heart:'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',copy:'M9 9h11v11H9zM5 15H4V4h11v1',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',dish:'M3 17h18M5 17a7 7 0 0 1 14 0M12 10V8',play:'M8 5l11 7-11 7z',star:'M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z',edit:'M4 20l1-5L16 4l4 4L9 19z',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',x:'M6 6l12 12M18 6L6 18',cam:'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3'};
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
@@ -9,45 +10,51 @@ const PLATE={jamu:90.4,kandar:91.2,kkambing:90.4,kepala:90.5,tetel:90.3,hanith:9
 /* ===== Data tetap ===== */
 const CATS=[['Nasi','nasi'],['Lauk','merah'],['Mi','mi'],['Sayur','kangkung'],['Kuih','cucur'],['Manisan','kek'],['Minuman','teh']];
 const CART=Object.fromEntries(CATS);
-/* ===== Simpanan data (satu lapisan sahaja, senang ditukar ke Supabase nanti) ===== */
-const S={mode:'load',me:null,db:null,user:null,assets:null,shared:[],mine:[],favs:[],reviews:[],plan:[],people:[],follows:[],premium:[],premreq:[],prorec:[],owner:false,view:0,got:0,named:0,names:{}};
+/* ===== Simpanan data: Supabase, dengan pelayar sebagai sandaran ===== */
+const S={mode:'load',me:null,sb:null,shared:[],mine:[],favs:[],reviews:[],plan:[],people:[],follows:[],premium:[],premreq:[],prorec:[],owner:false,view:0,got:0,named:0,names:{}};
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('senduk.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('senduk.'+k,JSON.stringify(v));return true}catch{return false}}};
-const COLS=['shared','mine','favs','reviews','plan','people','follows','premium','premreq','prorec'];
-const path=c=>c=='shared'?'recipes':c=='reviews'||/^(people|follows|premium|premreq|prorec)$/.test(c)?c:`data/users/${S.me}/lists/${c}`;
-/* pelawat yang hanya boleh melihat: Simpanan dan resepi peribadi mereka duduk dalam pelayar sendiri */
-const own=c=>c=='favs'||c=='mine'||c=='plan',remote=c=>S.mode=='db'&&!(S.loc&&own(c));
-function toLocal(){S.loc=1;ls.set('loc',1);S.favs=ls.get('favs',[]);S.mine=ls.get('mine',[]);S.plan=ls.get('plan',[]);refresh()}
+/* id profil dalam pelayar: memisahkan Simpanan, resepi peribadi dan Kalendar antara pelayar */
+const pid=()=>{let p=ls.get('pid',null);if(!p){p='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);ls.set('pid',p)}return p};
+/* penukaran antara baris pangkalan data dan bentuk yang app guna */
+const RECIPE=d=>({id:d.id,title:d.title,desc:d.descr,cat:d.cat,time:d.time,serve:d.serve,ing:d.ing||[],steps:d.steps||[],video:d.video,img:d.img,by:d.by,at:d.at});
+const PG={
+  shared:{t:'recipes',sel:g=>g.eq('vis','shared').order('at',{ascending:false}).limit(1000),map:d=>RECIPE(d)},
+  mine:{t:'recipes',sel:g=>g.eq('vis','mine').eq('profile_id',S.me),map:d=>({...RECIPE(d),by:d.profile_id})},
+  favs:{t:'favs',sel:g=>g.eq('profile_id',S.me),map:d=>({id:d.id,at:d.at})},
+  plan:{t:'plan',sel:g=>g.eq('profile_id',S.me),map:d=>({id:d.id,rid:d.rid,title:d.title,date:d.date,slot:d.slot,have:d.have,at:d.at})},
+  reviews:{t:'reviews',sel:g=>g.order('at',{ascending:false}).limit(1000),map:d=>({id:d.id,rid:d.rid,by:d.by,stars:d.stars,text:d.komen,at:d.at})}
+};
+function row(c,id,data){
+  if(c=='favs')return{id,at:data.at||0,profile_id:S.me};
+  if(c=='plan')return{id,...data,profile_id:S.me};
+  if(c=='reviews')return{id,rid:data.rid,by:data.by,stars:data.stars,komen:data.text||'',at:data.at||0};
+  const{desc,...d}=data;return{id,...d,descr:desc||'',vis:c,by:S.me,profile_id:S.me};
+}
 async function put(c,id,data){
   if(S.mode=='load')throw{code:'wait'};
-  if(remote(c))try{return await S.db.collection(path(c)).doc(id).set(data)}catch(e){if(!own(c)||e?.code!='invalid_argument')throw e;toLocal()}
+  const p=PG[c];if(!p)throw{code:'invalid_argument'};
+  if(S.mode=='db'){const r=row(c,id,data),{error}=await sb.from(p.t).upsert(r);if(error)throw error;S[c]=[...S[c].filter(x=>x.id!=id),p.map(r)];refresh();return}
   const next=S[c].filter(x=>x.id!=id).concat({...data,id});if(!ls.set(c,next))throw{code:'quota_exceeded'};S[c]=next;refresh();
 }
 async function del(c,id){
   if(S.mode=='load')throw{code:'wait'};
-  if(remote(c))return S.db.collection(path(c)).doc(id).delete();
+  const p=PG[c];if(!p)throw{code:'invalid_argument'};
+  if(S.mode=='db'){const{error}=await sb.from(p.t).delete().eq('id',id);if(error)throw error}
   S[c]=S[c].filter(x=>x.id!=id);ls.set(c,S[c]);refresh();
 }
 const why=e=>e?.code=='wait'?'Sekejap, simpanan masih disambungkan.':e?.code=='quota_exceeded'?'Ruang simpanan sudah penuh.':e?.code=='invalid_argument'?'Akaun ini belum boleh berkongsi, memberi ulasan atau mengikuti orang. Simpanan peribadi masih boleh digunakan.':'Tak dapat simpan. Cuba sekali lagi.';
 function note(t){const n=$('note');n.hidden=!t;n.textContent=t||''}
-function goLocal(){S.mode='local';S.me='local';COLS.forEach(c=>S[c]=ls.get(c,[]));refresh()}
-async function names(){
-  if(!S.user||S.mode!='db')return;
-  const ids=[...new Set([S.me,...S.shared.map(r=>r.by),...S.reviews.map(r=>r.by),...S.people.map(x=>x.id),...S.follows.map(x=>x.id),...S.premium.map(x=>x.id),...S.premreq.map(x=>x.id)])].filter(Boolean);
-  try{const p=await S.user.profiles(ids);ids.forEach(i=>S.names[i]=p[i]?.name||'');S.named=1;refresh()}catch{}
-}
+function goLocal(){S.mode='local';S.me='local';S.got=1;['favs','mine','plan','reviews','shared'].forEach(c=>S[c]=ls.get(c,[]));refresh()}
 async function connect(){
-  const c=window.claude;if(!c?.use)return goLocal();
+  if(!sb)return goLocal();
+  S.sb=sb;
   const slow=setTimeout(()=>note('Masih menyambung ke simpanan. Resepi permulaan sudah boleh dibuka.'),10000);
-  const [db,user]=await Promise.all([c.use('db').catch(()=>null),c.use('user').catch(()=>null)]);
-  const id=await user?.id?.().catch(()=>null);clearTimeout(slow);note('');
-  S.owner=await user?.isOwner?.().catch(()=>false)===true;
-  if(!db)return goLocal();
-  Object.assign(S,{mode:'db',db,user,me:id||'local'});
-  const w=await user?.can?.('data.write').catch(()=>null);if(!id||w===false||(w!==true&&ls.get('loc',0)))toLocal();
-  c.use('assets').then(a=>{S.assets=a}).catch(()=>{});
-  COLS.filter(k=>!(S.loc&&own(k))).forEach(k=>{const t=setTimeout(()=>note('Data lambat dimuatkan. Senarai mungkin belum lengkap.'),10000);
-    db.collection(path(k)).onSnapshot(q=>{if(S.loc&&own(k))return clearTimeout(t);S[k]=q.docs.map(d=>({...d.data(),id:d.id}));if(k=='premium')S.got=1;if(!q.metadata.fromCache){clearTimeout(t);note('')}refresh();if(/shared|reviews|people|follows|prem/.test(k))names()},()=>{clearTimeout(t);if(k=='premium'){S.got=1;refresh()}if(own(k))return toLocal();note('Sambungan ke simpanan terputus. Buka semula halaman ini.')})});
-  names();setTimeout(()=>{if(!S.got){S.got=1;refresh()}},8000);
+  S.mode='db';S.me=pid();
+  try{
+    await Promise.all(Object.keys(PG).map(async c=>{const p=PG[c];if(!p.sel)return;const{data,error}=await p.sel(sb.from(p.t).select());if(error)throw error;S[c]=data.map(p.map)}));
+    S.got=1;note('')
+  }catch(e){goLocal();note('Simpanan dalam talian tak dapat dihubungi. Simpanan peribadi disimpan dalam pelayar ini sahaja.')}
+  clearTimeout(slow);refresh()
 }
 
 /* ===== Pembantu ===== */
@@ -71,11 +78,10 @@ const isPR=r=>{if(!r)return false;const x=S.prorec.find(x=>x.id==r.id);return x?
 /* '' = terbuka, 'lock' = Guest, 'load' = akaun masih disemak */
 const lk=(v,id)=>{const r=(v=='resepi'||v=='masak')&&find(id),n=/^(kalendar|simpanan|tambah|ubah)$/.test(v)||(r&&isPR(r)&&!isMine(r)),t=tier();return!n||t=='premium'?'':t=='load'?'load':'lock'};
 const PRT=on=>on?'Ahli Premium sahaja':'Percuma untuk semua';
-const gname=()=>{let g=ls.get('gid',0);if(!g){g=1000+Math.floor(Math.random()*9000);ls.set('gid',g)}return'Guest '+g};
 const isFav=id=>S.favs.some(f=>f.id==id);
-/* profil: nama paparan yang ditulis sendiri didahulukan, kemudian nama akaun */
+/* profil: nama paparan yang ditulis sendiri didahulukan */
 const pf=id=>S.people.find(x=>x.id==id)||(id==S.me&&ls.get('pf',null))||{};
-const nameOf=(id,alt)=>String(pf(id).name||S.names[id]||(id==S.me&&(S.me=='local'||S.named)?gname():'')||alt||(id==S.me?'Anda':'Ahli Resepikita'));
+const nameOf=(id,alt)=>String(pf(id).name||S.names[id]||alt||(id==S.me?'Anda':'Ahli Resepikita'));
 const av=(id,c='')=>{const u=src(pf(id).img),n=nameOf(id,' ').trim();return`<span class="av ${c}">${u?`<img src="${esc(u)}" alt="">`:n?esc(n[0].toUpperCase()):ic('bowl')}</span>`};
 const duo=n=>{const[a,...z]=n.trim().split(/\s+/);return`<strong>${esc(a)}</strong>${z.length?' '+esc(z.join(' ')):''}`};
 const fol=id=>arr(S.follows.find(x=>x.id==id)?.to).filter(x=>typeof x=='string'),fans=id=>S.follows.filter(x=>arr(x.to).includes(id)).map(x=>x.id);
@@ -385,12 +391,12 @@ async function save(){
   const b=$('fsv');b.disabled=true;b.textContent='Menyimpan…';$('ferr').textContent='';
   try{
     let im=f.img||'';
-    if(U.blob){if(S.mode=='db'&&!(S.loc&&f.vis=='mine')){if(!S.assets)throw{msg:'Akaun ini tak boleh muat naik foto. Simpan tanpa foto, atau minta pemilik beri akses.'};im=(await S.assets.upload(U.blob)).id}else im=U.prev;f.img=im;U.blob=null}
+    if(U.blob){im=await toURL(U.blob);f.img=im;U.blob=null}
     const old=f.id&&find(f.id),id=f.id||'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
     await put(f.vis,id,{title:f.title.trim(),desc:f.desc.trim(),cat:f.cat,time:+f.time,serve:+f.serve,ing,steps,video:f.video.trim(),img:im,by:S.me,at:old?.at||Date.now()});
-    if(f.id&&f.from!=f.vis)await del(f.from,id);
+    if(f.id&&f.from!=f.vis&&S.mode!='db')await del(f.from,id);
     delete U.serve[id];U.form=null;U.prev='';U.dirty=0;toast(f.vis=='shared'?'Resepi dikongsi':'Resepi disimpan');prev()=='#resepi-'+id?goBack():jump('#resepi-'+id);
-  }catch(e){if($('ferr')){$('ferr').textContent=e?.msg||((S.mode=='local'||S.loc)&&e?.code=='quota_exceeded'?'Ruang pelayar penuh. Cuba tanpa foto.':why(e));b.disabled=false;b.textContent='Cuba simpan lagi'}}
+  }catch(e){if($('ferr')){$('ferr').textContent=e?.code=='quota_exceeded'?'Ruang pelayar penuh. Cuba tanpa foto.':why(e);b.disabled=false;b.textContent='Cuba simpan lagi'}}
 }
 let ev=null;
 const kshow=()=>{put1($('kal'),month());put1($('kday'),dayBox())};
@@ -442,12 +448,11 @@ const A={
     S.follows=[...old.filter(x=>x.id!=S.me),{id:S.me,to,when}];paint();const again=()=>{if($('sh').open)(U.fl=='friends'?A.friends():A.plist(U.fl))};again();
     try{await put('follows',S.me,{to,when});toast(on?'Mengikuti '+nameOf(id):'Berhenti mengikuti '+nameOf(id))}catch(e){S.follows=old;paint();again();toast(why(e))}},
   async pshare(id){const t=`${id==S.me?'Jom tengok resepi saya':'Jom tengok resepi '+nameOf(id)} di Resepikita:\n${window.claude?'https://claude.ai/artifact/UefKoxLg9nQ13fChZ3JVzN':location.origin+location.pathname}${/^[\w-]+$/.test(id)&&id!='local'?'#profil-'+id:''}`;try{await navigator.clipboard.writeText(t);toast('Pautan profil disalin.')}catch{toast('Pelayar tak benarkan salinan.')}},
-  pedit(){if(!isPro())return A.prem('profil');const p=pf(S.me);U.pc=cov(p.cover);U.pb=null;U.pi=p.img||'';shOpen('Edit profil',`<form id="pfm" class="f" novalidate><div class="pav"><label>${av(S.me,'xl')}<b>${ic('cam')}</b><input type="file" id="pimg" accept="image/*" aria-label="Foto profil"></label></div><label>Nama paparan<input id="p-name" maxlength="40" autocomplete="off" value="${esc(p.name||S.names[S.me]||'')}" placeholder="Nama anda"></label><label>Bio<textarea id="p-bio" rows="3" maxlength="160" placeholder="Contoh: Suka masakan Johor dan kuih tradisional">${esc(p.bio||'')}</textarea></label><div class="lb">Warna latar<div class="sws">${COV.map(c=>`<button type="button" data-a="pcol" data-v="${c}" class="${U.pc==c?'on':''}" style="background:${c}" aria-label="Warna ${c}"></button>`).join('')}</div></div><p class="err" id="perr" role="alert"></p><button class="btn" id="psv">Simpan profil</button><small>${S.mode=='db'?'Nama, foto dan bio boleh dilihat orang lain yang membuka app ini.':'Profil disimpan dalam pelayar ini sahaja.'}</small></form>`)},
+  pedit(){if(!isPro())return A.prem('profil');const p=pf(S.me);U.pc=cov(p.cover);U.pb=null;U.pi=p.img||'';shOpen('Edit profil',`<form id="pfm" class="f" novalidate><div class="pav"><label>${av(S.me,'xl')}<b>${ic('cam')}</b><input type="file" id="pimg" accept="image/*" aria-label="Foto profil"></label></div><label>Nama paparan<input id="p-name" maxlength="40" autocomplete="off" value="${esc(p.name||S.names[S.me]||'')}" placeholder="Nama anda"></label><label>Bio<textarea id="p-bio" rows="3" maxlength="160" placeholder="Contoh: Suka masakan Johor dan kuih tradisional">${esc(p.bio||'')}</textarea></label><div class="lb">Warna latar<div class="sws">${COV.map(c=>`<button type="button" data-a="pcol" data-v="${c}" class="${U.pc==c?'on':''}" style="background:${c}" aria-label="Warna ${c}"></button>`).join('')}</div></div><p class="err" id="perr" role="alert"></p><button class="btn" id="psv">Simpan profil</button><small>Profil disimpan dalam pelayar ini sahaja.</small></form>`)},
   pcol(v){U.pc=v;document.querySelectorAll('.sws button').forEach(b=>b.classList.toggle('on',b.dataset.v==v))},
   async psave(){if(!isPro())return A.prem('profil');const n=$('p-name').value.trim(),b=$('psv');if(!n){$('perr').textContent='Masukkan nama paparan.';$('p-name').focus();return}b.disabled=true;b.textContent='Menyimpan…';
-    try{let im=U.pi;const can=S.mode=='db'&&S.assets&&!S.loc;if(U.pb)im=can?(await S.assets.upload(U.pb)).id:await toURL(U.pb);const d={name:n,bio:$('p-bio').value.trim(),cover:U.pc,img:im,at:Date.now()};
-      if(S.mode=='db'&&String(im).startsWith('data:')){if(!ls.set('pf',d))throw{code:'quota_exceeded'}}
-      else try{await put('people',S.me,d)}catch(e){if(e?.code!='invalid_argument')throw e;if(!ls.set('pf',d))throw{code:'quota_exceeded'}}
+    try{let im=U.pi;if(U.pb)im=await toURL(U.pb);const d={name:n,bio:$('p-bio').value.trim(),cover:U.pc,img:im,at:Date.now()};
+      if(!ls.set('pf',d))throw{code:'quota_exceeded'};
       $('sh').close();toast('Profil dikemas kini');paint()}catch(e){$('perr').textContent=e?.message||why(e);b.disabled=false;b.textContent='Cuba lagi'}},
   btoday(){B.day='';B.only=false},
   bday(v){B.day=v==today()?'':v;calm(paint)},
@@ -502,7 +507,7 @@ document.addEventListener('change',async e=>{const t=e.target;
   else if(t.dataset.p)tick(t);
   else if(t.dataset.k)U.tick[vid+t.dataset.k]=t.checked;
   else if(t.id=='pimg'&&t.files[0]){try{U.pb=await shrink(t.files[0],420,.82);const u=await toURL(U.pb),a=t.closest('label').querySelector('.av');a.innerHTML='';const i=new Image();i.src=u;i.alt='';a.append(i)}catch{toast('Foto tak dapat dibaca. Guna JPG atau PNG.')}}
-  else if(t.id=='fimg'&&t.files[0]){try{const L=S.mode=='local'||S.loc;U.blob=await shrink(t.files[0],L?900:1500,L?.7:.84);U.prev=await toURL(U.blob);if($('fm')){const d=document.querySelector('.drop');d.querySelector('img,span')?.remove();const i=new Image();i.src=U.prev;i.alt='Foto resepi';d.prepend(i)}}catch{toast('Foto tak dapat dibaca. Guna JPG atau PNG.')}}});
+  else if(t.id=='fimg'&&t.files[0]){try{const L=S.mode=='local';U.blob=await shrink(t.files[0],L?900:1500,L?.7:.84);U.prev=await toURL(U.blob);if($('fm')){const d=document.querySelector('.drop');d.querySelector('img,span')?.remove();const i=new Image();i.src=U.prev;i.alt='Foto resepi';d.prepend(i)}}catch{toast('Foto tak dapat dibaca. Guna JPG atau PNG.')}}});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id=='hs'){U.q=$('hq').value;U.cat='';location.hash='cari'}else if(e.target.id=='fm')save();else if(e.target.id=='pfm')A.psave()});
 addEventListener('keydown',e=>{if(e.key=='Escape'&&!document.querySelector('dialog[open]')&&view!='utama')goBack()});
 $('sh').addEventListener('click',e=>{if(e.target==$('sh'))$('sh').close()});
