@@ -1,0 +1,5 @@
+[functions.premium-checkout]
+verify_jwt = false
+
+[functions.premium-webhook]
+verify_jwt = false
